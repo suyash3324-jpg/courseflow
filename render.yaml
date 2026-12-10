@@ -4,15 +4,20 @@ services:
   - type: web
     name: courseflow
     runtime: python
-    plan: free
+    plan: starter
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --timeout 60
+    startCommand: python -m scripts.postgres check && gunicorn app:app --bind 0.0.0.0:$PORT --forwarded-allow-ips='*' --workers 1 --threads 4 --timeout 30
+    healthCheckPath: /api/status
     envVars:
       - key: PYTHON_VERSION
-        value: 3.12.7
+        value: 3.14.3
       - key: SECRET_KEY
         generateValue: true
-      - key: COOKIE_SECURE
-        value: "true"
+      - key: FLASK_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
       - key: YOUTUBE_API_KEY
         sync: false

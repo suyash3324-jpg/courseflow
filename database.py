@@ -110,11 +110,12 @@ def init_db(app):
     """Bind SQLAlchemy, create missing tables, and safely migrate legacy ownership."""
     db.init_app(app)
     with app.app_context():
+        if db.engine.dialect.name != "sqlite":
+            return
         import models  # noqa: F401
         db.create_all()
-        if db.engine.dialect.name == "sqlite":
-            raw_connection = db.engine.raw_connection()
-            try:
-                _migrate_course_ownership(raw_connection)
-            finally:
-                raw_connection.close()
+        raw_connection = db.engine.raw_connection()
+        try:
+            _migrate_course_ownership(raw_connection)
+        finally:
+            raw_connection.close()

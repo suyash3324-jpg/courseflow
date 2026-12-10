@@ -1,15 +1,3 @@
-# CourseFlow is a Python Flask app, which Netlify cannot run.
-# The app itself is hosted on a Python host (see render.yaml / Procfile).
-# Netlify serves only a small landing page from netlify-site/.
 [build]
-  publish = "netlify-site"
-  command = ""
-
-# Once the Flask app is live, uncomment and set your app URL so this
-# Netlify address forwards visitors straight to it:
-#
-# [[redirects]]
-#   from = "/*"
-#   to = "https://YOUR-APP.onrender.com/:splat"
-#   status = 301
-#   force = true
+  command = "node scripts/stage-static.mjs"
+  publish = "netlify-publish"

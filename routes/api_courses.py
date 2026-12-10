@@ -69,25 +69,61 @@ def create_course():
     """Persist a new course, its videos, and its generated or edited schedule."""
     data = request.get_json(silent=True) or {}
     videos_payload = data.get("videos")
-    if not isinstance(videos_payload, list) or not videos_payload:
+    if not isinstance(videos_payload, list) or not videos_payload or not all(isinstance(video, dict) for video in videos_payload):
         return jsonify({"error": "Course must contain at least one video."}), 400
 
     try:
         daily_minutes = int(data.get("daily_minutes", 30))
         if daily_minutes < 5 or daily_minutes > 480:
             raise ValueError()
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         return jsonify({"error": "Daily study time must be between 5 and 480 minutes."}), 400
 
     source_type = data.get("source_type", "playlist")
+    if source_type not in ("playlist", "video") or any(
+        data.get(field) is not None and not isinstance(data[field], str)
+        for field in ("source_id", "source_url", "title", "channel_title", "thumbnail_url")
+    ):
+        return jsonify({"error": "Invalid course details."}), 400
     source_id = (data.get("source_id") or "").strip()
     source_url = (data.get("source_url") or "").strip()
     title = (data.get("title") or "Untitled Course").strip()
 
-    if not source_id or not source_url:
-        return jsonify({"error": "Missing source_id or source_url."}), 400
+    if not 1 <= len(source_id) <= 128 or not 1 <= len(source_url) <= 512:
+        return jsonify({"error": "Invalid source ID or URL."}), 400
 
-    total_duration = sum(max(0, int(v.get("duration_seconds") or 0)) for v in videos_payload)
+    try:
+        durations = [int(video.get("duration_seconds") or 0) for video in videos_payload]
+    except (TypeError, ValueError, OverflowError):
+        return jsonify({"error": "Invalid video duration."}), 400
+    for video, duration in zip(videos_payload, durations):
+        video_id = video.get("youtube_video_id")
+        if not isinstance(video_id, str) or not 1 <= len(video_id) <= 32 or not 0 < duration <= 604800:
+            return jsonify({"error": "Invalid video identifier or duration."}), 400
+        if any(video.get(field) is not None and not isinstance(video[field], str) for field in ("title", "thumbnail_url")):
+            return jsonify({"error": "Invalid video details."}), 400
+        chapters = video.get("chapters")
+        if chapters is not None and (not isinstance(chapters, list) or any(
+            not isinstance(chapter, dict) or not isinstance(chapter.get("title"), str)
+            or any(type(chapter.get(field)) is not int for field in ("start_seconds", "end_seconds"))
+            for chapter in chapters
+        )):
+            return jsonify({"error": "Invalid video chapter details."}), 400
+
+    total_duration = sum(durations)
+    if total_duration > 2147483647:
+        return jsonify({"error": "The course duration is too large."}), 400
+    custom_sessions = data.get("sessions")
+    if custom_sessions is not None and (not isinstance(custom_sessions, list) or any(
+        not isinstance(session, dict)
+        or not isinstance(session.get("youtube_video_id"), str)
+        or any(field in session and (type(session[field]) is not int or abs(session[field]) > 2147483647)
+               for field in ("start_seconds", "end_seconds", "day_number", "session_order"))
+        or any(session.get(field) is not None and not isinstance(session[field], str)
+               for field in ("video_title", "chapter_title", "notes"))
+        for session in custom_sessions
+    )):
+        return jsonify({"error": "Invalid custom learning session details."}), 400
     today = _parse_local_date(data.get("today"))
 
     course = Course(
@@ -109,23 +145,22 @@ def create_course():
 
     video_records = []
     video_by_yt_id = {}
-    for idx, v in enumerate(videos_payload):
+    for idx, (video, duration) in enumerate(zip(videos_payload, durations)):
         vid_model = Video(
             course_id=course.id,
-            youtube_video_id=v["youtube_video_id"],
+            youtube_video_id=video["youtube_video_id"],
             position=idx,
-            title=(v.get("title") or "Untitled Video")[:300],
-            thumbnail_url=(v.get("thumbnail_url") or "")[:512],
-            duration_seconds=max(0, int(v.get("duration_seconds") or 0)),
+            title=(video.get("title") or "Untitled Video")[:300],
+            thumbnail_url=(video.get("thumbnail_url") or "")[:512],
+            duration_seconds=duration,
         )
-        vid_model.chapters = v.get("chapters") or []
+        vid_model.chapters = video.get("chapters") or []
         db.session.add(vid_model)
         db.session.flush()
         video_records.append(vid_model)
         video_by_yt_id[vid_model.youtube_video_id] = vid_model
 
     # Use user-edited sessions from preview if provided, otherwise generate smart schedule
-    custom_sessions = data.get("sessions")
     if isinstance(custom_sessions, list) and custom_sessions:
         for order_idx, sess in enumerate(custom_sessions, start=1):
             yt_id = sess.get("youtube_video_id")
@@ -145,7 +180,7 @@ def create_course():
                     day_number=day_num,
                     session_order=int(sess.get("session_order") or order_idx),
                     video_title=(sess.get("video_title") or v_rec.title)[:300],
-                    chapter_title=(sess.get("chapter_title") or None),
+                    chapter_title=(sess.get("chapter_title") or "")[:300] or None,
                     start_seconds=start_s,
                     end_seconds=end_s,
                     duration_seconds=end_s - start_s,
@@ -166,7 +201,7 @@ def create_course():
                     day_number=sess["day_number"],
                     session_order=sess["session_order"],
                     video_title=sess["video_title"][:300],
-                    chapter_title=sess["chapter_title"],
+                    chapter_title=(sess["chapter_title"] or "")[:300] or None,
                     start_seconds=sess["start_seconds"],
                     end_seconds=sess["end_seconds"],
                     duration_seconds=sess["duration_seconds"],

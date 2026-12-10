@@ -22,7 +22,7 @@ class FakePool:
         self.routes = routes
         self.calls = []
 
-    def request(self, method, url, timeout=12):
+    def request(self, method, url, **options):
         self.calls.append((method, url))
         for matcher, outcome in self.routes:
             if matcher(url):
@@ -171,6 +171,13 @@ class TestYouTubeService(unittest.TestCase):
         self.assertEqual(course["total_duration_seconds"], 2100)
         self.assertEqual(len(course["videos"][0]["chapters"]), 2)
         self.assertEqual(course["videos"][1]["chapters"], [])
+
+        first = client.fetch_course(course["source_url"], paged=True)
+        second = client.fetch_course(course["source_url"], paged=True, page_token=first["next_page_token"])
+        self.assertEqual(first["title"], "Python Mastery")
+        self.assertEqual(first["skipped_count"], 1)
+        self.assertEqual([video["title"] for video in first["videos"] + second["videos"]], ["Lesson 1", "Lesson 2"])
+        self.assertIsNone(second["next_page_token"])
 
     def test_api_client_errors_handled_cleanly(self):
         # Private playlist
