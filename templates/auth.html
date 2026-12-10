@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>
+    {% if mode == "register" %}Create account{% elif mode == "forgot" %}Reset password{% elif mode == "reset" %}Choose a new password{% else %}Log in{% endif %} · CourseFlow
+  </title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('courseflow_theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      } catch (e) {}
+      document.documentElement.classList.add('opening-pending');
+    })();
+  </script>
+  <script src="{{ url_for('static', filename='js/opening.js') }}" defer></script>
+</head>
+<body
+  class="auth-page"
+  data-opening-wait="page"
+  data-opening-force="{{ 'true' if request.args.get('next') else 'false' }}"
+>
+  {% include "_opening_intro.html" %}
+  <main class="auth-layout" data-opening-main>
+    <section class="auth-story" aria-label="About CourseFlow">
+      <a class="auth-brand" href="{{ url_for('auth.login') }}">
+        <img src="{{ url_for('static', filename='img/courseflow-mark.svg') }}" alt="" width="42" height="42">
+        <span>CourseFlow</span>
+      </a>
+
+      <div class="auth-story-copy">
+        <span class="auth-eyebrow">A BETTER WAY TO FINISH WHAT YOU START</span>
+        <h1>
+          {% if mode == "register" %}
+            Start building your <span>learning habit</span> today.
+          {% else %}
+            Your learning journey, <span>beautifully organized.</span>
+          {% endif %}
+        </h1>
+        <p>
+          {% if mode == "register" %}
+            Create your personal learning space, organize your courses, and make progress one day at a time.
+          {% else %}
+            Turn YouTube courses into daily learning goals. Track your progress, stay consistent, and complete what you start.
+          {% endif %}
+        </p>
+      </div>
+
+      <div class="learning-illustration">
+        <svg viewBox="0 0 620 400" role="img" aria-labelledby="learningIllustrationTitle learningIllustrationDesc">
+          <title id="learningIllustrationTitle">A CourseFlow video lesson and learning plan</title>
+          <desc id="learningIllustrationDesc">A video lesson sits beside a short daily lesson checklist and a growing course progress line.</desc>
+          <rect x="15" y="12" width="590" height="376" rx="22" fill="#F0EEE8"/>
+          <path d="M66 61h372a15 15 0 0 1 15 15v217H51V76a15 15 0 0 1 15-15Z" fill="#FFFFFF" stroke="#D8D6CE" stroke-width="2"/>
+          <path d="M51 293h402v11a16 16 0 0 1-16 16H67a16 16 0 0 1-16-16v-11Z" fill="#DEE2E0"/>
+          <rect x="75" y="85" width="259" height="166" rx="10" fill="#1B2B34"/>
+          <rect x="88" y="98" width="233" height="140" rx="5" fill="#273E48"/>
+          <path d="M88 206c39-40 77-28 109-61 34-35 62-30 124-5v98H88v-32Z" fill="#345A59" opacity=".8"/>
+          <path d="m187 146 40 23-40 23v-46Z" fill="#73D4B2"/>
+          <rect x="104" y="109" width="74" height="9" rx="4.5" fill="#F2F4F2" opacity=".68"/>
+          <rect x="104" y="124" width="48" height="5" rx="2.5" fill="#D5DFDC" opacity=".48"/>
+          <rect x="348" y="85" width="87" height="166" rx="10" fill="#F7F7F4" stroke="#E3E2DC"/>
+          <text x="361" y="108" fill="#38444A" font-family="Inter, sans-serif" font-size="10" font-weight="700">TODAY'S PLAN</text>
+          <rect x="361" y="120" width="60" height="1" fill="#E0E2DE"/>
+          <circle cx="369" cy="142" r="7" fill="#42A88D"/>
+          <path d="m366 142 2 2 4-5" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="382" y="140" fill="#35434A" font-family="Inter, sans-serif" font-size="8" font-weight="600">Welcome</text>
+          <text x="382" y="151" fill="#84908F" font-family="Inter, sans-serif" font-size="7">8 min</text>
+          <circle cx="369" cy="176" r="7" fill="#42A88D"/>
+          <path d="m366 176 2 2 4-5" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="382" y="174" fill="#35434A" font-family="Inter, sans-serif" font-size="8" font-weight="600">Core ideas</text>
+          <text x="382" y="185" fill="#84908F" font-family="Inter, sans-serif" font-size="7">12 min</text>
+          <circle cx="369" cy="210" r="7" fill="#FFFFFF" stroke="#A8B1AE" stroke-width="1.5"/>
+          <text x="382" y="208" fill="#35434A" font-family="Inter, sans-serif" font-size="8" font-weight="600">Try it yourself</text>
+          <text x="382" y="219" fill="#84908F" font-family="Inter, sans-serif" font-size="7">10 min</text>
+          <rect x="76" y="266" width="359" height="5" rx="2.5" fill="#DDE2DE"/>
+          <rect x="76" y="266" width="231" height="5" rx="2.5" fill="#42A88D"/>
+          <text x="77" y="284" fill="#66736F" font-family="Inter, sans-serif" font-size="8">COURSE PROGRESS</text>
+          <text x="405" y="284" fill="#276D5C" font-family="Inter, sans-serif" font-size="8" font-weight="700">64%</text>
+          <rect x="144" y="320" width="214" height="10" rx="5" fill="#C9CECA"/>
+          <path d="m132 331 13-11h198l14 11H132Z" fill="#D9DDD9"/>
+          <rect x="69" y="344" width="482" height="27" rx="9" fill="#FFFFFF" stroke="#E1E0D9"/>
+          <circle cx="86" cy="357.5" r="5" fill="#42A88D"/>
+          <text x="98" y="361" fill="#48544F" font-family="Inter, sans-serif" font-size="9" font-weight="600">A little progress, every day.</text>
+          <path d="M405 357h120" stroke="#DDE4DE" stroke-width="2" stroke-linecap="round"/>
+          <path d="M405 357h74" stroke="#42A88D" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="479" cy="357" r="4" fill="#42A88D"/>
+        </svg>
+      </div>
+
+      <div class="auth-workflow" aria-label="CourseFlow learning workflow">
+        <div><span>01</span><strong>Choose a course</strong></div>
+        <i aria-hidden="true"></i>
+        <div><span>02</span><strong>Learn in small steps</strong></div>
+        <i aria-hidden="true"></i>
+        <div><span>03</span><strong>See your progress</strong></div>
+      </div>
+      <p class="auth-story-footer">Your courses and progress stay private to your account.</p>
+    </section>
+
+    <section class="auth-panel" aria-label="Account access">
+      <div class="auth-card">
+        <div class="auth-card-heading">
+          <span class="auth-card-mark" aria-hidden="true">
+            <img src="{{ url_for('static', filename='img/courseflow-mark.svg') }}" alt="" width="28" height="28">
+          </span>
+          <span class="auth-card-kicker">
+            {% if mode == "register" %}YOUR NEXT CHAPTER STARTS HERE{% else %}WELCOME TO YOUR LEARNING SPACE{% endif %}
+          </span>
+          <h2>
+            {% if mode == "register" %}Create your account
+            {% elif mode == "forgot" %}Reset your password
+            {% elif mode == "reset" %}Choose a new password
+            {% else %}Welcome back{% endif %}
+          </h2>
+          <p>
+            {% if mode == "register" %}A calmer, more consistent way to make progress.
+            {% elif mode == "forgot" %}We’ll help you get back to your learning plan.
+            {% elif mode == "reset" %}Choose a strong password you haven’t used before.
+            {% else %}Sign in to pick up where you left off.{% endif %}
+          </p>
+        </div>
+
+        {% if errors %}
+        <div class="auth-alert" role="alert">
+          <strong>Let’s try that again</strong>
+          {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+        </div>
+        {% endif %}
+        {% if notice %}<div class="auth-notice" role="status">{{ notice }}</div>{% endif %}
+        {% if request.args.get("password_reset") %}<div class="auth-notice" role="status">Your password has been updated. Sign in with your new password.</div>{% endif %}
+
+        <form method="post" class="auth-form" id="authForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if mode == "register" %}
+          <div class="auth-field">
+            <label for="full_name">Full name</label>
+            <input class="input input-lg" id="full_name" name="full_name" type="text" maxlength="100" autocomplete="name" placeholder="How should we address you?" required value="{{ values.full_name }}">
+          </div>
+          {% endif %}
+
+          {% if mode in ["register", "login", "forgot"] %}
+          <div class="auth-field">
+            <label for="email">Email address</label>
+            <input class="input input-lg" id="email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com" required value="{{ values.email if values else '' }}">
+          </div>
+          {% endif %}
+
+          {% if mode in ["register", "login", "reset"] %}
+          <div class="auth-field">
+            <label for="password">{% if mode == "login" %}Password{% else %}Password{% endif %}</label>
+            <div class="password-field">
+              <input class="input input-lg" id="password" name="password" type="password" autocomplete="{{ 'current-password' if mode == 'login' else 'new-password' }}" placeholder="Enter your password" required>
+              <button type="button" class="password-toggle" data-toggle-password="password" aria-label="Show password" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+              </button>
+            </div>
+          </div>
+          {% endif %}
+
+          {% if mode in ["register", "reset"] %}
+          <div class="auth-password-strength" id="passwordStrength" aria-live="polite">
+            <div class="strength-meter" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i>
+            </div>
+            <span class="strength-caption">Use at least 12 characters with uppercase and lowercase letters, a number, and a symbol.</span>
+          </div>
+          <div class="auth-field">
+            <label for="confirm_password">Confirm password</label>
+            <div class="password-field">
+              <input class="input input-lg" id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" placeholder="Enter your password again" required>
+              <button type="button" class="password-toggle" data-toggle-password="confirm_password" aria-label="Show password" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+              </button>
+            </div>
+            <span class="auth-inline-error" id="passwordMatchMessage" aria-live="polite"></span>
+          </div>
+          {% endif %}
+
+          {% if mode == "login" %}
+          <div class="auth-form-row">
+            <label class="remember-label"><input type="checkbox" name="remember"> <span>Remember me</span></label>
+            <a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a>
+          </div>
+          {% endif %}
+
+          {% if mode == "forgot" %}
+          <p class="auth-hint">Password reset requires SMTP and a public reset URL configured by the site administrator.</p>
+          {% endif %}
+
+          <button class="btn btn-primary auth-submit" type="submit">
+            <span class="auth-submit-label">
+              {% if mode == "register" %}Create account
+              {% elif mode == "forgot" %}Send reset instructions
+              {% elif mode == "reset" %}Update password
+              {% else %}Sign in{% endif %}
+            </span>
+            <span class="auth-submit-loading" hidden>
+              <span class="auth-button-spinner" aria-hidden="true"></span>
+              <span>Working…</span>
+            </span>
+            <svg class="auth-submit-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4"/></svg>
+          </button>
+        </form>
+
+        <div class="auth-footer">
+          {% if mode == "register" %}
+            Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a>
+          {% elif mode == "login" %}
+            New to CourseFlow? <a href="{{ url_for('auth.register') }}">Create an account</a>
+          {% else %}
+            <a href="{{ url_for('auth.login') }}">Back to sign in</a>
+          {% endif %}
+        </div>
+        <div class="auth-card-security">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.2 14 4v4.3c0 3-2.1 5.5-5 7.1-2.9-1.6-5-4.1-5-7.1V4l5-1.8Z"/><path d="m6.8 8.7 1.5 1.5 3-3.2"/></svg>
+          Private by design. Your learning stays yours.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.querySelectorAll('[data-toggle-password]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var input = document.getElementById(button.dataset.togglePassword);
+        var visible = input.type === 'password';
+        input.type = visible ? 'text' : 'password';
+        button.classList.toggle('is-visible', visible);
+        button.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+        button.setAttribute('aria-pressed', String(visible));
+      });
+    });
+
+    var authForm = document.getElementById('authForm');
+    var passwordInput = document.getElementById('password');
+    var confirmationInput = document.getElementById('confirm_password');
+    var matchMessage = document.getElementById('passwordMatchMessage');
+    var strength = document.getElementById('passwordStrength');
+
+    function updatePasswordFeedback() {
+      if (passwordInput && strength) {
+        var password = passwordInput.value;
+        var checks = [
+          password.length >= 12,
+          /\p{Ll}/u.test(password),
+          /\p{Lu}/u.test(password),
+          /\p{Nd}/u.test(password),
+          /[^\p{L}\p{N}]/u.test(password),
+        ];
+        var score = checks.filter(Boolean).length;
+        strength.dataset.score = String(score);
+        var labels = ['Use 12+ characters, upper/lowercase, a number, and a symbol.', 'Add more variety to strengthen your password.', 'Getting stronger — add the remaining requirements.', 'Almost there — meet all five password requirements.', 'Strong password'];
+        strength.querySelector('.strength-caption').textContent = password ? labels[Math.min(score, 4)] : labels[0];
+      }
+      if (passwordInput && confirmationInput && matchMessage) {
+        var mismatch = confirmationInput.value && passwordInput.value !== confirmationInput.value;
+        confirmationInput.setCustomValidity(mismatch ? 'Passwords do not match.' : '');
+        matchMessage.textContent = mismatch ? 'Passwords do not match.' : '';
+      }
+    }
+
+    if (passwordInput) passwordInput.addEventListener('input', updatePasswordFeedback);
+    if (confirmationInput) confirmationInput.addEventListener('input', updatePasswordFeedback);
+
+    if (authForm) {
+      authForm.addEventListener('submit', function (event) {
+        updatePasswordFeedback();
+        if (confirmationInput && !authForm.checkValidity()) {
+          event.preventDefault();
+          confirmationInput.reportValidity();
+          return;
+        }
+        var submit = authForm.querySelector('.auth-submit');
+        submit.disabled = true;
+        submit.setAttribute('aria-busy', 'true');
+        submit.querySelector('.auth-submit-label').hidden = true;
+        submit.querySelector('.auth-submit-arrow').hidden = true;
+        submit.querySelector('.auth-submit-loading').hidden = false;
+      });
+    }
+  </script>
+</body>
+</html>

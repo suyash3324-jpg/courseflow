@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Request could not be completed · CourseFlow</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body class="auth-page">
+  <main class="auth-shell">
+    <a class="brand auth-brand" href="{{ url_for('auth.login') }}">
+      <span class="brand-mark" aria-hidden="true">▶</span>
+      <span class="brand-wordmark">CourseFlow</span>
+    </a>
+    <section class="auth-card">
+      <div class="auth-heading">
+        <h1>Request could not be completed</h1>
+        <p>{{ message }}</p>
+      </div>
+      <a class="btn btn-primary auth-submit" href="{{ url_for('auth.login') }}">Back to log in</a>
+    </section>
+  </main>
+</body>
+</html>
