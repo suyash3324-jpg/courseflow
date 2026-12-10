@@ -8,3 +8,7 @@ __pycache__/
 .venv/
 venv/
 instance/
+netlify-publish/
+node_modules/
+*.dump
+*.sqlite-backup

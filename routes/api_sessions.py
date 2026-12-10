@@ -57,7 +57,9 @@ def toggle_session_completion(session_id):
 
     data = request.get_json(silent=True) or {}
     if "is_completed" in data:
-        new_state = bool(data["is_completed"])
+        new_state = data["is_completed"]
+        if not isinstance(new_state, bool):
+            return jsonify({"error": "Completion status must be true or false."}), 400
     else:
         new_state = not sess.is_completed
 
@@ -98,8 +100,13 @@ def edit_session(session_id):
     data = request.get_json(silent=True) or {}
     video_duration = sess.video.duration_seconds if sess.video else None
 
-    start_sec = int(data.get("start_seconds", sess.start_seconds))
-    end_sec = int(data.get("end_seconds", sess.end_seconds))
+    try:
+        start_sec = int(data.get("start_seconds", sess.start_seconds))
+        end_sec = int(data.get("end_seconds", sess.end_seconds))
+        day_num = int(data.get("day_number", sess.day_number))
+        session_order = int(data.get("session_order", sess.session_order))
+    except (TypeError, ValueError, OverflowError):
+        return jsonify({"error": "Session timestamps, day and order must be numbers."}), 400
 
     if start_sec < 0 or end_sec <= start_sec:
         return jsonify({"error": "End timestamp must be greater than start timestamp."}), 400
@@ -108,14 +115,10 @@ def edit_session(session_id):
             {"error": f"End timestamp cannot exceed video duration ({video_duration}s)."}
         ), 400
 
-    if "day_number" in data:
-        day_num = int(data["day_number"])
-        if day_num < 1:
-            return jsonify({"error": "Day number must be at least 1."}), 400
-        sess.day_number = day_num
-
-    if "session_order" in data:
-        sess.session_order = max(1, int(data["session_order"]))
+    if not 1 <= day_num <= 36500 or not 0 <= session_order <= 100000:
+        return jsonify({"error": "Session day or order is out of range."}), 400
+    sess.day_number = day_num
+    sess.session_order = session_order
 
     if "video_title" in data and str(data["video_title"]).strip():
         sess.video_title = str(data["video_title"]).strip()[:300]

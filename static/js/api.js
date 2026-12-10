@@ -13,15 +13,66 @@ async function request(path, options = {}) {
     },
   };
 
-  const res = await fetch(path, config);
-  const data = await res.json().catch(() => ({}));
+  let res;
+  try {
+    res = await fetch(path, config);
+  } catch {
+    throw new Error('Connection interrupted. Check your internet connection and try again.');
+  }
+  const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const err = new Error(data.error || `Request failed (${res.status})`);
-    err.code = data.code || 'API_ERROR';
+    if (res.status === 401) {
+      const next = `${window.location.pathname}${window.location.search}`;
+      window.location.assign(`/login?next=${encodeURIComponent(next)}`);
+    }
+    const err = new Error(data?.error || (res.status >= 500
+      ? 'CourseFlow is temporarily unavailable. Try again shortly.'
+      : `Request failed (${res.status})`));
+    err.code = data?.code || 'API_ERROR';
     err.status = res.status;
     throw err;
   }
+  if (data === null) throw new Error('CourseFlow returned an unexpected response. Refresh and try again.');
   return data;
+}
+
+async function inspectYouTubeUrl(url) {
+  const loadPage = (pageToken) => request('/api/youtube/inspect', {
+    method: 'POST',
+    body: JSON.stringify({ url, paged: true, page_token: pageToken }),
+  });
+  const course = await loadPage('');
+  if (course.source_type !== 'playlist') return course;
+
+  const videos = [...course.videos];
+  const visited = new Set();
+  const limit = course.max_playlist_videos;
+  let skipped = course.skipped_count;
+  let token = course.next_page_token;
+  while (token && videos.length < limit && visited.size < 49 && !visited.has(token)) {
+    visited.add(token);
+    const page = await loadPage(token);
+    videos.push(...page.videos);
+    skipped += page.skipped_count;
+    token = page.next_page_token;
+  }
+  if (!videos.length) {
+    throw new Error('No playable videos were found in the scanned pages. Try a public playlist with embeddable videos.');
+  }
+  const warnings = [];
+  if (skipped) warnings.push(`${skipped} deleted, private, or unavailable video(s) were skipped.`);
+  if (videos.length > limit || (token && videos.length >= limit)) warnings.push(`Imported the first ${limit} playable videos.`);
+  else if (token) warnings.push('Only part of this playlist could be scanned. The videos found are shown below.');
+  const ordered = videos.slice(0, limit).map((video, position) => ({ ...video, position }));
+  return {
+    ...course,
+    thumbnail_url: course.thumbnail_url || ordered[0].thumbnail_url,
+    videos: ordered,
+    video_count: ordered.length,
+    skipped_count: skipped,
+    total_duration_seconds: ordered.reduce((total, video) => total + video.duration_seconds, 0),
+    warnings,
+  };
 }
 
 export const api = {
@@ -37,11 +88,7 @@ export const api = {
   changePassword: (payload) =>
     request('/api/change-password', { method: 'POST', body: JSON.stringify(payload) }),
 
-  inspectYouTubeUrl: (url) =>
-    request('/api/youtube/inspect', {
-      method: 'POST',
-      body: JSON.stringify({ url }),
-    }),
+  inspectYouTubeUrl,
 
   getDemoCourses: () => request('/api/youtube/demo-courses'),
 

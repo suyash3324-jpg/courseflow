@@ -2,6 +2,7 @@
 
 import json
 import re
+from time import monotonic
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import certifi
@@ -54,7 +55,10 @@ def parse_youtube_url(raw_url):
     if not re.match(r"^https?://", url, re.IGNORECASE):
         url = f"https://{url}"
 
-    parsed = urlparse(url)
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        raise YouTubeServiceError("Enter a valid YouTube URL.", "INVALID_URL", 400) from None
     host = (parsed.hostname or "").lower()
     if host not in YOUTUBE_HOSTS:
         raise YouTubeServiceError(
@@ -213,6 +217,7 @@ class YouTubeAPIClient:
         self.api_key = (api_key or "").strip()
         self.timeout = timeout
         self.max_playlist_videos = max_playlist_videos
+        self.deadline = None
         self.http = http_pool or urllib3.PoolManager(
             cert_reqs="CERT_REQUIRED", ca_certs=certifi.where()
         )
@@ -220,7 +225,7 @@ class YouTubeAPIClient:
     def _get(self, endpoint, params):
         if not self.api_key:
             raise YouTubeServiceError(
-                "YouTube Data API key is not configured on the server. Add YOUTUBE_API_KEY to your .env file or use Demo Mode to explore CourseFlow.",
+                "Live YouTube imports are not configured. Use Demo Mode or contact the site operator.",
                 "API_KEY_MISSING",
                 503,
             )
@@ -230,19 +235,25 @@ class YouTubeAPIClient:
         url = f"{self.BASE_URL}/{endpoint}?{urlencode(query)}"
 
         try:
-            response = self.http.request("GET", url, timeout=self.timeout)
+            remaining = self.deadline - monotonic() if self.deadline else self.timeout
+            if remaining <= 0:
+                raise urllib3.exceptions.TimeoutError()
+            response = self.http.request(
+                "GET", url, timeout=urllib3.Timeout(total=min(self.timeout, remaining)),
+                retries=False, redirect=False,
+            )
         except urllib3.exceptions.TimeoutError:
             raise YouTubeServiceError(
                 "YouTube API request timed out. Please check your connection and try again.",
                 "NETWORK_TIMEOUT",
                 504,
-            )
-        except urllib3.exceptions.HTTPError as exc:
+            ) from None
+        except urllib3.exceptions.HTTPError:
             raise YouTubeServiceError(
-                f"Network error while contacting YouTube API: {exc}",
+                "CourseFlow could not reach YouTube. Please try again shortly.",
                 "NETWORK_ERROR",
                 502,
-            )
+            ) from None
 
         raw_body = response.data.decode("utf-8", errors="replace") if response.data else "{}"
         try:
@@ -250,7 +261,7 @@ class YouTubeAPIClient:
         except json.JSONDecodeError:
             payload = {}
 
-        if response.status >= 400:
+        if response.status >= 300:
             self._handle_api_error(response.status, payload)
 
         return payload
@@ -263,17 +274,15 @@ class YouTubeAPIClient:
             for err in (error_obj.get("errors") or [])
             if isinstance(err, dict)
         ]
-        api_message = error_obj.get("message", "YouTube API returned an error.")
-
         if any(r in {"quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded"} for r in reasons):
             raise YouTubeServiceError(
                 "YouTube Data API quota exceeded. Please try again later or use Demo Mode.",
                 "QUOTA_EXCEEDED",
                 429,
             )
-        if any(r in {"keyInvalid", "forbidden", "accessNotConfigured"} for r in reasons):
+        if any(r in {"keyInvalid", "accessNotConfigured", "ipRefererBlocked"} for r in reasons):
             raise YouTubeServiceError(
-                f"YouTube API key rejected or YouTube Data API v3 is not enabled ({api_message}).",
+                "YouTube rejected the server configuration. Contact the site operator.",
                 "API_KEY_INVALID",
                 403,
             )
@@ -289,16 +298,19 @@ class YouTubeAPIClient:
                 "NOT_FOUND",
                 404,
             )
-        raise YouTubeServiceError(f"YouTube API error ({status}): {api_message}", "YOUTUBE_API_ERROR", 502)
+        raise YouTubeServiceError(f"YouTube returned an unexpected response ({status}). Try again shortly.", "YOUTUBE_API_ERROR", 502)
 
-    def fetch_course(self, raw_url):
+    def fetch_course(self, raw_url, *, paged=False, page_token=""):
         """Validate URL and fetch full playlist or video metadata from YouTube Data API v3."""
+        self.deadline = monotonic() + 18
         parsed = parse_youtube_url(raw_url)
         if parsed["source_type"] == "playlist":
+            if paged:
+                return self._fetch_playlist_page(parsed["source_id"], parsed["normalized_url"], page_token)
             return self._fetch_playlist_course(parsed["source_id"], parsed["normalized_url"])
         return self._fetch_single_video_course(parsed["source_id"], parsed["normalized_url"])
 
-    def _fetch_playlist_course(self, playlist_id, normalized_url):
+    def _playlist_metadata(self, playlist_id, normalized_url):
         pl_data = self._get(
             "playlists",
             {
@@ -324,59 +336,61 @@ class YouTubeAPIClient:
             )
 
         snippet = playlist.get("snippet") or {}
-        playlist_title = snippet.get("title") or "Untitled YouTube Playlist"
-        channel_title = snippet.get("channelTitle") or ""
-        playlist_thumb = _pick_best_thumbnail(snippet.get("thumbnails"))
+        return {
+            "source_type": "playlist", "source_id": playlist_id,
+            "source_url": normalized_url, "is_demo": False,
+            "title": snippet.get("title") or "Untitled YouTube Playlist",
+            "channel_title": snippet.get("channelTitle") or "",
+            "thumbnail_url": _pick_best_thumbnail(snippet.get("thumbnails")),
+        }
 
-        # Paginate playlistItems in original playlist order
+    def _playlist_references(self, playlist_id, page_token):
+        params = {"part": "snippet,contentDetails,status", "playlistId": playlist_id, "maxResults": 50}
+        if page_token:
+            params["pageToken"] = page_token
+        page = self._get("playlistItems", params)
+        video_ids = []
+        skipped = 0
+        for item in page.get("items") or []:
+            snippet = item.get("snippet") or {}
+            privacy = (item.get("status") or {}).get("privacyStatus", "")
+            video_id = (item.get("contentDetails") or {}).get("videoId") or (
+                (snippet.get("resourceId") or {}).get("videoId")
+            )
+            if (not video_id or privacy in {"private", "privacyStatusUnspecified"}
+                    or snippet.get("title") in {"Deleted video", "Private video"}):
+                skipped += 1
+                continue
+            video_ids.append(video_id)
+        return video_ids, skipped, page.get("nextPageToken")
+
+    def _fetch_playlist_page(self, playlist_id, normalized_url, page_token):
+        metadata = self._playlist_metadata(playlist_id, normalized_url) if not page_token else {}
+        video_ids, skipped, next_page_token = self._playlist_references(playlist_id, page_token)
+        details = self._fetch_videos_batch(video_ids)
+        videos = [details[video_id] for video_id in video_ids if video_id in details]
+        return {
+            **metadata, "videos": videos, "next_page_token": next_page_token,
+            "skipped_count": skipped + len(video_ids) - len(videos),
+            "max_playlist_videos": self.max_playlist_videos,
+        }
+
+    def _fetch_playlist_course(self, playlist_id, normalized_url):
+        metadata = self._playlist_metadata(playlist_id, normalized_url)
+
         ordered_refs = []
         skipped_unavailable = 0
         next_page_token = None
         truncated = False
 
         while True:
-            params = {
-                "part": "snippet,contentDetails,status",
-                "playlistId": playlist_id,
-                "maxResults": 50,
-            }
-            if next_page_token:
-                params["pageToken"] = next_page_token
-
-            page = self._get("playlistItems", params)
-            page_items = page.get("items") or []
-            for item in page_items:
-                item_snippet = item.get("snippet") or {}
-                item_status = item.get("status") or {}
-                content_details = item.get("contentDetails") or {}
-                vid = content_details.get("videoId") or (
-                    (item_snippet.get("resourceId") or {}).get("videoId")
-                )
-                title = item_snippet.get("title") or ""
-                item_privacy = item_status.get("privacyStatus", "")
-
-                if (
-                    not vid
-                    or item_privacy in {"private", "privacyStatusUnspecified"}
-                    or title in {"Deleted video", "Private video"}
-                ):
-                    skipped_unavailable += 1
-                    continue
-
-                ordered_refs.append(
-                    {
-                        "youtube_video_id": vid,
-                        "fallback_title": title,
-                        "fallback_thumb": _pick_best_thumbnail(item_snippet.get("thumbnails")),
-                    }
-                )
-                if len(ordered_refs) >= self.max_playlist_videos:
-                    truncated = True
-                    break
-
-            if truncated:
+            video_ids, skipped, next_page_token = self._playlist_references(playlist_id, next_page_token)
+            skipped_unavailable += skipped
+            ordered_refs.extend(video_ids)
+            if len(ordered_refs) >= self.max_playlist_videos:
+                truncated = len(ordered_refs) > self.max_playlist_videos or bool(next_page_token)
+                ordered_refs = ordered_refs[:self.max_playlist_videos]
                 break
-            next_page_token = page.get("nextPageToken")
             if not next_page_token:
                 break
 
@@ -393,11 +407,10 @@ class YouTubeAPIClient:
                 400,
             )
 
-        videos_by_id = self._fetch_videos_batch([r["youtube_video_id"] for r in ordered_refs])
+        videos_by_id = self._fetch_videos_batch(ordered_refs)
 
         videos = []
-        for ref in ordered_refs:
-            vid = ref["youtube_video_id"]
+        for vid in ordered_refs:
             vdata = videos_by_id.get(vid)
             if not vdata:
                 skipped_unavailable += 1
@@ -411,8 +424,7 @@ class YouTubeAPIClient:
                 400,
             )
 
-        for idx, video in enumerate(videos):
-            video["position"] = idx
+        videos = [{**video, "position": idx} for idx, video in enumerate(videos)]
 
         warnings = []
         if skipped_unavailable > 0:
@@ -425,17 +437,9 @@ class YouTubeAPIClient:
             )
 
         total_duration = sum(v["duration_seconds"] for v in videos)
-        if not playlist_thumb and videos:
-            playlist_thumb = videos[0]["thumbnail_url"]
-
         return {
-            "source_type": "playlist",
-            "source_id": playlist_id,
-            "source_url": normalized_url,
-            "title": playlist_title,
-            "channel_title": channel_title,
-            "thumbnail_url": playlist_thumb,
-            "is_demo": False,
+            **metadata,
+            "thumbnail_url": metadata["thumbnail_url"] or videos[0]["thumbnail_url"],
             "total_duration_seconds": total_duration,
             "video_count": len(videos),
             "skipped_count": skipped_unavailable,
@@ -485,7 +489,7 @@ class YouTubeAPIClient:
                 vid = item.get("id")
                 status = item.get("status") or {}
                 privacy = status.get("privacyStatus", "")
-                if privacy in {"private", "privacyStatusUnspecified"}:
+                if privacy in {"private", "privacyStatusUnspecified"} or status.get("embeddable") is False:
                     continue
 
                 snippet = item.get("snippet") or {}

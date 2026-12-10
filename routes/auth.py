@@ -29,7 +29,7 @@ def _safe_next_url(target):
         return "/"
     candidate = urlparse(urljoin(request.host_url, target))
     if candidate.scheme in {"http", "https"} and candidate.netloc == request.host:
-        return candidate.path + (f"?{candidate.query}" if candidate.query else "")
+        return "/" + candidate.path.lstrip("/") + (f"?{candidate.query}" if candidate.query else "")
     return "/"
 
 
