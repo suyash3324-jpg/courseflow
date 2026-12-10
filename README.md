@@ -58,3 +58,17 @@ Open `http://127.0.0.1:5000` in your browser.
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## Deploying
+
+CourseFlow is a Python Flask server, so it needs a host that runs Python (Netlify serves static sites and JavaScript/TypeScript functions and cannot run Flask). The repository is ready for [Render](https://render.com):
+
+1. In Render, choose **New > Blueprint** and select this repository. `render.yaml` sets the build and start commands (`gunicorn app:app`), generates `SECRET_KEY`, and turns on `COOKIE_SECURE`.
+2. Enter your `YOUTUBE_API_KEY` when prompted (optional; demo mode works without it).
+3. Optional: set the SMTP variables and `PASSWORD_RESET_BASE_URL` for password recovery email.
+
+Other Python hosts (Railway, Heroku, Fly.io) can use the included `Procfile`.
+
+Note: the default SQLite database lives on the server's disk. On Render's free plan that disk is wiped on every deploy or restart. To keep data, attach a persistent disk and point `DATABASE_URL` at it (for example `sqlite:////var/data/courseflow.db`).
+
+The Netlify site serves only the small landing page in `netlify-site/`. Once the Flask app is live, uncomment the redirect in `netlify.toml` and set your app URL so the Netlify address forwards visitors to it.
